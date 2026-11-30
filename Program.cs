@@ -53,7 +53,8 @@ public static partial class Program
 
     private static void ApplySourceFont(string[] args)
     {
-        switch (args[1])
+        var language = args.Length > 1 ? args[1] : Config.OutputLang;
+        switch (language)
         {
             case "German":
                 ApplySourceFontGerman();
@@ -62,7 +63,7 @@ public static partial class Program
                 ApplySourceFontRussian();
                 break;
             default:
-                throw new NotSupportedException($"Unknown font language: {args[1]}");
+                throw new NotSupportedException($"Unknown font language: {language}");
         }
 
         File.Copy(sourceFontVersionPath, appliedSourceFontVersionPath, overwrite: true);
@@ -134,7 +135,7 @@ public static partial class Program
         }
 
         if (IsApplySourceFontNeeded())
-            ApplySourceFont(["ApplySourceFont", Config.OutputLang]);
+            ApplySourceFont(["ApplySourceFont"]);
 
         BinaryTextManager.Pack();
 

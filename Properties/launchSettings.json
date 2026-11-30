@@ -6,7 +6,7 @@
     },
     "ApplySourceFont": {
       "commandName": "Project",
-      "commandLineArgs": "ApplySourceFont Russian",
+      "commandLineArgs": "ApplySourceFont",
       "workingDirectory": "$(MSBuildProjectDirectory)\\..\\.."
     },
     "Unpack": {
