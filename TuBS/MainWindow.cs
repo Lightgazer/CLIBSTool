@@ -318,7 +318,9 @@ public sealed partial class MainWindow
         DeleteDirectory(back_dir);
 
         IconInfoFrames.Draw();
-        TrackedFiles.Create(restoredFiles).Save();
+        var tracked = TrackedFiles.Create(restoredFiles);
+        ShortChapterName.ApplyMigration(tracked);
+        tracked.Save();
         Console.WriteLine("Status: Done");
         //progressbar.Fraction = 1;
     }
@@ -331,6 +333,7 @@ public sealed partial class MainWindow
 
         Console.WriteLine("Status: Save work started");
 
+        ShortChapterName.ApplyMigration(tracked);
         var files = tracked.GetFilesToPack(all);
         tracked.MarkChanged(files);
         import_list.AddRange(files);
@@ -366,6 +369,10 @@ public sealed partial class MainWindow
 
         Console.WriteLine("Status: Packing files");
         // progressbar.Fraction = 0.58;
+        foreach (var target in ShortChapterName.GetTargetsForScripts(script_list))
+        {
+            ShortChapterName.UpdateScript(target, FindChar);
+        }
         foreach (string file in script_list)
         {
             Console.WriteLine($"ReadScript: {file}");

@@ -76,6 +76,17 @@ public sealed class TrackedFiles
         }
     }
 
+    public void MarkPending(string path)
+    {
+        var normalized = NormalizePath(path);
+        entries[normalized] = entries.TryGetValue(normalized, out var entry)
+            ? entry with { Size = -1 }
+            : new Entry(-1, 0, false);
+    }
+
+    public void RegisterPending(string path) =>
+        entries.TryAdd(NormalizePath(path), new Entry(-1, 0, false));
+
     public IEnumerable<string> GetChangedParents() => entries
         .Where(pair => pair.Value.Changed && IsTopLevelDataFile(pair.Key))
         .Select(pair => pair.Key);

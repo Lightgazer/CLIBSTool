@@ -243,8 +243,16 @@ public sealed partial class MainWindow
             size[index] = father_reader.ReadInt32();
             protect[index] = (int)offset[index] % 2;
         }
+        bool preserveAlignment = ShortChapterName.PreservesPayloadAlignment(father);
         for (int index = 0; index < num_of_files; ++index)
         {
+            // Growing a payload may move the following entries. Keep their original alignment class.
+            if (preserveAlignment)
+            {
+                int padding = ShortChapterName.PayloadPadding(writer.BaseStream.Length, offset[index] >> 1);
+                writer.BaseStream.Position = writer.BaseStream.Length;
+                writer.Write(new byte[padding]);
+            }
             if (child_dict.TryGetValue(index, out var child))
             {
                 int compress_flag = 0;
