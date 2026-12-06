@@ -23,12 +23,6 @@ public static partial class Program
         fatForMapSourceFont.TypeToTarget("Pictures/6/athmap03.ar/font.ttx.png", 6, "athmap03.ar");
         fatForMapSourceFont.TypeToTarget("Pictures/11/athmap02.ar/font.ttx.png", 11, "athmap02.ar");
         fatForMapSourceFont.TypeToTarget("Pictures/2257/font.ttx.png", 2257, "none");
-        fatForMapSourceFont.TypeToTarget("Pictures/2455/font.ttx.png", 2455, "none");
-        fatForMapSourceFont.TypeToTarget("Pictures/2456/font.ttx.png", 2456, "none");
-        fatForMapSourceFont.TypeToTarget("Pictures/2457/font.ttx.png", 2457, "none");
-        fatForMapSourceFont.TypeToTarget("Pictures/2458/font.ttx.png", 2458, "none");
-        fatForMapSourceFont.TypeToTarget("Pictures/2459/font.ttx.png", 2459, "none");
-        fatForMapSourceFont.TypeToTarget("Pictures/2460/font.ttx.png", 2460, "none");
 
         var verySmallWhiteSourceFont = new SourceFont(
             path: "SourceFonts/13/townarea.ar/font.ttx.png",
@@ -52,7 +46,6 @@ public static partial class Program
         //second: "Pictures/14/commfont.ar/font1.ttx.png"
         );
         shadowSourceFont.TypeToTarget("Pictures/14/sysfont.ar/font.ttx.png", 14, "sysfont.ar");
-        shadowSourceFont.TypeToTarget("Pictures/549/font.ttx.png", 549, "none");
 
         var smallBlackSourceFont = new SourceFont(
             path: "SourceFonts/14/helpmsgb.ar/font.ttx.png",
@@ -99,7 +92,7 @@ public static partial class Program
             height: 20,
             width: 22,
             collumns: 32,
-            chars: CodePage.GetCodePage(2261, mode: "import"),
+            chars: CodePage.GetCodePage(13, "mission.ar", mode: "import"),
             kerningOffset: 0,
             specialKerings: new Dictionary<char, int> { { '\u3000', 7 }, { '&', 15 } }
         );
@@ -108,10 +101,7 @@ public static partial class Program
         middleWhiteSourceFont.TypeToTarget("Pictures/13/evitem.ar/font.ttx.png", 13, "evitem.ar");
         middleWhiteSourceFont.TypeToTarget("Pictures/14/smenui.ar/font.ttx.png", 14, "smenui.ar");
         middleWhiteSourceFont.TypeToTarget("Pictures/14/namene.ar/font.ttx.png", 14, "namene.ar", new(-4, -1), drawingOffsetY: -1);
-        middleWhiteSourceFont.TypeToTarget("Pictures/552/font.ttx.png", 552, "none", new(-4, -1), drawingOffsetY: -1);
-        middleWhiteSourceFont.TypeToTarget("Pictures/2261/font.ttx.png", 2261, "none");
         middleWhiteSourceFont.TypeToTarget("Pictures/2284/font.ttx.png", 2284, "none", new(-4, -1), drawingOffsetY: -1);
-        middleWhiteSourceFont.TypeToTarget("Pictures/2449/font.ttx.png", 2449, "none");
 
         var comrWhiteFont = SourceFontFactory.CreateComr();
         comrWhiteFont.TypeToTarget(
@@ -148,24 +138,8 @@ public static partial class Program
             chars: CodePage.GetCodePage(14, "namene.ar", mode: "import")
         );
         SJIStab.EncodeTo(
-            sjisPath: "DATA3/549/sjistab.dat",
-            chars: CodePage.GetCodePage(549, mode: "import")
-        );
-        SJIStab.EncodeTo(
-            sjisPath: "DATA3/552/sjistab.dat",
-            chars: CodePage.GetCodePage(552, mode: "import")
-        );
-        SJIStab.EncodeTo(
-            sjisPath: "DATA3/2261/sjistab.dat",
-            chars: CodePage.GetCodePage(2261, mode: "import")
-        );
-        SJIStab.EncodeTo(
             sjisPath: "DATA3/2284/sjistab.dat",
             chars: CodePage.GetCodePage(2284, mode: "import")
-        );
-        SJIStab.EncodeTo(
-            sjisPath: "DATA3/2449/sjistab.dat",
-            chars: CodePage.GetCodePage(2449, mode: "import")
         );
 
         foreach (var font in new[] { "font2.ar", "font3.ar", "font5.ar" })

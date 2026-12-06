@@ -14,21 +14,10 @@ public static class ShortChapterName
     private const int TitleWidth = 70; // Estimated title space after the chapter and mission type.
     private const string GeneratedComment = "# Do not edit. Generated automatically.";
 
-    public sealed record Target(string Archive, string Directory, string Script);
-
-    private static readonly Target[] Targets =
-    [
-        new(
-            Archive: Path.Combine("pDATA3", "549"),
-            Directory: Path.Combine("DATA3", "549"),
-            Script: "549.msg.txt"
-        ),
-        new(
-            Archive: Path.Combine("cDATA3", "14", "sysfont.ar"),
-            Directory: Path.Combine("DATA3", "14", "sysfont.ar"),
-            Script: Path.Combine("14", "sysfont.ar.txt")
-        )
-    ];
+    private static readonly string ArchivePath = Path.Combine("cDATA3", "14", "sysfont.ar");
+    private static readonly string DataDirectory = Path.Combine("DATA3", "14", "sysfont.ar");
+    private static readonly string ScriptName = Path.Combine("14", "sysfont.ar.txt");
+    private static readonly string ScriptPath = Path.Combine("Script", ScriptName);
 
     private static readonly string[] Names = Enumerable.Range(1, MissionCount)
         .Select(index => $"mission_s{index:000}").ToArray();
@@ -48,26 +37,19 @@ public static class ShortChapterName
 
     public static void ApplyMigration(TrackedFiles tracked)
     {
-        var archives = Targets.Select(target => (target, bytes: MigrateArchive(target.Archive)))
-            .Where(result => result.bytes != null).ToArray();
+        var archive = MigrateArchive(ArchivePath);
         var elf = MigrateElf(Config.SlpsPath);
 
         // The normal script import creates loose files for the archive entries.
-        foreach (var target in Targets)
-            foreach (string name in Names)
-                tracked.RegisterPending(Path.Combine(target.Directory, name));
+        foreach (string name in Names)
+            tracked.RegisterPending(Path.Combine(DataDirectory, name));
 
-        if (archives.Length > 0)
+        if (archive != null)
         {
-            foreach (var (target, _) in archives)
-                tracked.MarkPending(Path.Combine("Script", target.Script));
+            tracked.MarkPending(ScriptPath);
             tracked.Save();
-        }
-
-        foreach (var (target, bytes) in archives)
-        {
-            WriteReplacement(target.Archive, bytes);
-            Console.WriteLine($"ShortChapterName: migrated {target.Archive}");
+            WriteReplacement(ArchivePath, archive);
+            Console.WriteLine($"ShortChapterName: migrated {ArchivePath}");
         }
         if (elf != null)
         {
@@ -206,7 +188,7 @@ public static class ShortChapterName
     }
 
     public static bool PreservesPayloadAlignment(string archive) =>
-        archive == Path.Combine("pDATA3", "14") || Targets.Any(target => target.Archive == archive);
+        archive == Path.Combine("pDATA3", "14") || archive == ArchivePath;
 
     public static int PayloadPadding(long position, int originalOffset) =>
         (int)((originalOffset - position) & (PayloadAlignment - 1));
@@ -242,21 +224,21 @@ public static class ShortChapterName
         return hash & 0x07FFFFFFu;
     }
 
-    public static IEnumerable<Target> GetTargetsForScripts(List<string> scripts) =>
-        Targets.Where(target => scripts.Contains(target.Script));
-
-    public static void UpdateScript(Target target, Func<char, char[], char[], ushort> findChar)
+    public static void UpdateScriptIfNeeded(IReadOnlyCollection<string> scripts, Func<char, char[], char[], ushort> findChar)
     {
-        string scriptPath = Path.Combine("Script", target.Script);
+        if (!scripts.Contains(ScriptName))
+            return;
+
+        string scriptPath = ScriptPath;
         string originalScript = Encoding.UTF8.GetString(File.ReadAllBytes(scriptPath));
         string newline = originalScript.Contains("\r\n") ? "\r\n" : "\n";
         // This table contains the advances produced by ApplySourceFont for the game font.
-        byte[] widths = File.ReadAllBytes(Path.Combine("DATA3", "549", "fontsize.dat"));
-        char[] codePage = CodePage.GetCodePage(549, mode: "import");
-        char[] originalCodePage = CodePage.GetCodePage(549, mode: "origin");
+        byte[] widths = File.ReadAllBytes(Path.Combine(DataDirectory, "fontsize.dat"));
+        char[] codePage = CodePage.GetCodePage(14, "sysfont.ar", mode: "import");
+        char[] originalCodePage = CodePage.GetCodePage(14, "sysfont.ar", mode: "origin");
         ushort dot = findChar('.', codePage, originalCodePage);
         if (dot >= widths.Length || widths[dot] * 3 > TitleWidth)
-            throw new InvalidDataException("The 549 font cannot fit the chapter-title ellipsis.");
+            throw new InvalidDataException("The sysfont.ar font cannot fit the chapter-title ellipsis.");
         var fullTitles = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (Match match in MissionSection.Matches(originalScript))
         {
@@ -325,7 +307,7 @@ public static class ShortChapterName
                 throw new IOException($"{scriptPath} changed while generating the short chapter titles. Pack again.");
             WriteReplacement(scriptPath, Encoding.UTF8.GetBytes(script));
         }
-        Console.WriteLine($"ShortChapterName: generated {MissionCount} titles for {target.Archive}");
+        Console.WriteLine($"ShortChapterName: generated {MissionCount} titles for {ArchivePath}");
     }
 
     private static void WriteReplacement(string path, byte[] bytes)

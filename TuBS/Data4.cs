@@ -19,6 +19,15 @@
         }
     }
 
+    public static byte[] ReadResource(BinaryReader reader, int id)
+    {
+        reader.BaseStream.Position = Config.OffsetDATA4 + 368L + id * 12 + 4;
+        long offset = reader.ReadInt32() * 2048L;
+        int size = reader.ReadInt32();
+        reader.BaseStream.Position = Config.OffsetDATA3 + offset;
+        return reader.ReadBytes(size);
+    }
+
     public static void Flush()
     {
         using (BinaryWriter writer = new BinaryWriter((Stream)new FileStream(Config.OutputIsoPath, FileMode.Open, FileAccess.ReadWrite)))

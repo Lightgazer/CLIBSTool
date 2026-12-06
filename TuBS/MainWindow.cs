@@ -89,12 +89,12 @@ public sealed partial class MainWindow
         for (int i = 0; i < pathed_parents.Length; i++)
         {
             var parentPath = pathed_parents[i];
-            var splitedPath = pathed_parents[i].Split(Path.DirectorySeparatorChar);
+            var splitedPath = parentPath.Split(Path.DirectorySeparatorChar);
             if (splitedPath.Length < 2)
             {
                 throw new Exception($"Can not guess parent number from path: {pathed_parents[i]}");
             }
-            new_flag.Add(Int32.Parse(splitedPath[1]), parentPath);
+            new_flag.Add(int.Parse(splitedPath[1]), ArchiveCopies.GetOriginalPath(splitedPath[1]) ?? parentPath);
         }
 
         using BinaryWriter writer = new BinaryWriter((Stream)new FileStream(Config.OutputIsoPath, FileMode.Open));
@@ -133,13 +133,13 @@ public sealed partial class MainWindow
 
     public void OnUnpackButtonClicked(bool ignoreProtect = false)
     {
-        int[] files_to_unpack = new int[] {0, 1, 2, 4, 6, 8, 11, 13, 14, 15, 549, 552, 2256, 2257, 2261, 2263, 2264, 2265, 2266, 2267, 2268, 2269, 2270, 2271,
-            2272, 2273, 2274, 2275, 2276, 2277, 2278, 2279, 2283, 2284, 2286, 2288, 2289, 2290, 2291, 2292, 2293, 2294, 2295, 2296, 2297, 2298, 2299, 2300, 2301,
+        int[] files_to_unpack = new int[] {0, 1, 2, 4, 6, 8, 11, 13, 14, 15, 2256, 2257, 2263, 2264, 2265, 2266, 2267, 2268, 2269, 2270, 2271,
+            2272, 2273, 2274, 2275, 2276, 2277, 2278, 2279, 2284, 2286, 2288, 2289, 2290, 2291, 2292, 2293, 2294, 2295, 2296, 2297, 2298, 2299, 2300, 2301,
             2302, 2303, 2304, 2305, 2306, 2307, 2308, 2309, 2310, 2311, 2312, 2313, 2314, 2315, 2319, 2320, 2322, 2323, 2325, 2327, 2331, 2333, 2334, 2335, 2337,
             2338, 2340, 2341, 2342, 2344, 2345, 2347, 2348, 2349, 2350, 2351, 2352, 2353, 2354, 2356, 2357, 2358, 2359, 2360, 2361, 2362, 2363, 2364, 2365, 2366,
             2367, 2368, 2369, 2371, 2373, 2375, 2376, 2377, 2378, 2380, 2381, 2382, 2383, 2385, 2386, 2387, 2388, 2389, 2390, 2391, 2392, 2393, 2394, 2398, 2399,
-            2400, 2401, 2403, 2404, 2405, 2406, 2408, 2409, 2410, 2411, 2412, 2413, 2419, 2420, 2421, 2423, 2425, 2428, 2435, 2437, 2438, 2439, 2440, 2441, 2442, 2443,
-            2444, 2445, 2446, 2447, 2449, 2455, 2456, 2457, 2458, 2459, 2460, 2462, 2465, 2466, 2916, 2919, 2930, 2931, 2932, 2939, 2940, 2962, 3030, 3057, 3058, 3059, //2919 title screen; 2982 eb logo
+            2400, 2401, 2403, 2404, 2405, 2406, 2408, 2409, 2410, 2411, 2413, 2419, 2420, 2421, 2423, 2425, 2428, 2437, 2438, 2439, 2440, 2441, 2442, 2443,
+            2444, 2445, 2446, 2447, 2462, 2465, 2466, 2916, 2919, 2930, 2962, 3030, 3057, 3058, 3059, //2919 title screen; 2982 eb logo
 			3101, 3107, 3117, 3123, 3124, 3133, 3146, 3165, 3188, 3251, 3258, 3297, 3379, 3380, 3381, 3384, 3386, 3389, 3390, 3391, 3393, 3394, 3396, 3397, 3398, 3400, 3401, 3402,
             3404, 3405, 3407, 3408, 3410, 3411, 3413, 3414, 3416, 3417, 3420, 3422, 3424, 3426, 3428, 3431, 3434, 3435, 3437, 3439, 3442, 3445, 3446, 3449, 3451,
             3453, 3456, 3458, 3462, 3467, 3469, 3470, 3471, 3475, 3499, 3504, 3525,
@@ -190,7 +190,6 @@ public sealed partial class MainWindow
         for (int index = 0; index < files_to_unpack.Length; ++index)
         {
             Console.WriteLine("Status: " + (object)index + "/" + files_to_unpack.Length + " extraction");
-            //progressbar.Fraction = (double)(index + 1) / files_to_unpack.Length * 0.2;
             ExtractTARC(files_to_unpack[index], parent_dir);
         }
         File.Move(parent_dir + "15", data_dir + "15"); //needs special treatment
@@ -223,17 +222,15 @@ public sealed partial class MainWindow
 
         //make script files
         Directory.CreateDirectory(script_dir);
-        string[] msg_parents = new string[] {"549", "552", "2256", "2257", "2261", "2263", "2264", "2265", "2266", "2267", "2268", "2269", "2270", "2271",
-            "2272", "2273", "2274", "2275", "2276", "2277", "2278", "2279", "2283", "2284", "2286", "2288", "2289", "2290", "2291", "2292", "2293",
+        string[] msg_parents = new string[] {"2256", "2257", "2263", "2264", "2265", "2266", "2267", "2268", "2269", "2270", "2271",
+            "2272", "2273", "2274", "2275", "2276", "2277", "2278", "2279", "2284", "2286", "2288", "2289", "2290", "2291", "2292", "2293",
             "2294", "2295", "2296", "2297", "2298", "2299", "2300", "2301", "2302", "2303", "2304", "2305", "2306", "2307", "2308", "2309", "2310",
             "2311", "2312", "2313", "2314", "2315", "2319", "2320", "2322", "2323", "2325", "2327", "2331", "2333", "2334", "2335", "2337", "2338",
             "2340", "2341", "2342", "2344", "2345", "2347", "2348", "2349", "2350", "2351", "2352", "2353", "2354", "2356", "2357", "2358", "2359",
             "2360", "2361", "2362", "2363", "2364", "2365", "2366", "2367", "2368", "2369", "2371", "2373", "2375", "2376", "2377", "2378", "2380",
             "2381", "2382", "2383", "2385", "2386", "2387", "2388", "2389", "2390", "2391", "2392", "2393", "2394", "2398", "2399", "2400", "2401",
-            "2403", "2404", "2405", "2406", "2408", "2409", "2410", "2411", "2412", "2413", "2419", "2420", "2421", "2423", "2425", "2428", "2435",
-            "2437", "2438", "2439", "2440", "2441", "2442", "2443", "2444", "2445", "2446", "2447", "2449", "2455", "2456", "2457", 
-            "2458", "2459", "2460",
-            "2462"
+            "2403", "2404", "2405", "2406", "2408", "2409", "2410", "2411", "2413", "2419", "2420", "2421", "2423", "2425", "2428",
+            "2437", "2438", "2439", "2440", "2441", "2442", "2443", "2444", "2445", "2446", "2447", "2462"
         };  //msg
         string[] pack_parents = new string[] {Path.Combine ("0", "athmap05.ar"),
             Path.Combine ("1", "athmap04.ar"), Path.Combine ("2", "athmap01.ar"),
@@ -319,6 +316,7 @@ public sealed partial class MainWindow
 
         IconInfoFrames.Draw();
         var tracked = TrackedFiles.Create(restoredFiles);
+        ArchiveCopies.ApplyMigration(tracked);
         ShortChapterName.ApplyMigration(tracked);
         tracked.Save();
         Console.WriteLine("Status: Done");
@@ -333,6 +331,7 @@ public sealed partial class MainWindow
 
         Console.WriteLine("Status: Save work started");
 
+        ArchiveCopies.ApplyMigration(tracked);
         ShortChapterName.ApplyMigration(tracked);
         var files = tracked.GetFilesToPack(all);
         tracked.MarkChanged(files);
@@ -369,10 +368,7 @@ public sealed partial class MainWindow
 
         Console.WriteLine("Status: Packing files");
         // progressbar.Fraction = 0.58;
-        foreach (var target in ShortChapterName.GetTargetsForScripts(script_list))
-        {
-            ShortChapterName.UpdateScript(target, FindChar);
-        }
+        ShortChapterName.UpdateScriptIfNeeded(script_list, FindChar);
         foreach (string file in script_list)
         {
             Console.WriteLine($"ReadScript: {file}");
@@ -418,13 +414,17 @@ public sealed partial class MainWindow
             string father = ResolveDataPath(grouping.Key);
             Console.WriteLine("Status: Packing files in " + father);
             Pack(file_group, father);
+            tracked.MarkChanged(file_group);
             parent_list.Add(father);
         }
         child_list.Clear();
 
         tracked.MarkChanged(parent_list);
         var parents = parent_list.Concat(tracked.GetChangedParents())
-            .Select(Path.GetFileName).Distinct()
+            .Select(Path.GetFileName)
+            .Where(id => ArchiveCopies.GetOriginalPath(id) == null)
+            .Concat(ArchiveCopies.GetChangedCopyIds(tracked))
+            .Distinct()
             .Select(ResolveDataPath).ToArray();
         if (!File.Exists(Config.OutputIsoPath))
             File.Copy(Config.InputIsoPath, Config.OutputIsoPath);

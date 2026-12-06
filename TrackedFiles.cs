@@ -87,8 +87,13 @@ public sealed class TrackedFiles
     public void RegisterPending(string path) =>
         entries.TryAdd(NormalizePath(path), new Entry(-1, 0, false));
 
+    public void ForgetFile(string path) => entries.Remove(NormalizePath(path));
+
+    public bool IsChanged(string path) =>
+        entries.TryGetValue(NormalizePath(path), out var entry) && entry.Changed;
+
     public IEnumerable<string> GetChangedParents() => entries
-        .Where(pair => pair.Value.Changed && IsTopLevelDataFile(pair.Key))
+        .Where(pair => pair.Value.Changed && IsTopLevelDataFile(pair.Key) && File.Exists(pair.Key))
         .Select(pair => pair.Key);
 
     private static bool IsTopLevelDataFile(string path)
@@ -102,7 +107,10 @@ public sealed class TrackedFiles
         foreach (var path in entries.Keys.ToArray())
         {
             if (!File.Exists(path))
+            {
+                entries.Remove(path);
                 continue;
+            }
             var old = entries[path];
             var info = new FileInfo(path);
             entries[path] = new Entry(info.Length, info.LastWriteTimeUtc.Ticks,

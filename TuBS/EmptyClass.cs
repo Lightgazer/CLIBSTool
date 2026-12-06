@@ -30,13 +30,6 @@ public sealed partial class MainWindow
             Path.Combine ("DATA3", "13", "tmap.ar", "tmap001.ttx"),
             Path.Combine ("DATA3", "2919", "title.ttx"),
             Path.Combine ("DATA3", "2930", "kabe120.ttx"),
-            Path.Combine ("DATA3", "2931", "kabe125.ttx"),
-            Path.Combine ("DATA3", "2931", "kabe126.ttx"),
-            Path.Combine ("DATA3", "2932", "kabe131.ttx"),
-            Path.Combine ("DATA3", "2939", "kabe130.ttx"),
-            Path.Combine ("DATA3", "2940", "kabe122.ttx"),
-            Path.Combine ("DATA3", "2940", "kabe123.ttx"),
-            Path.Combine ("DATA3", "2940", "kabe124.ttx"),
             Path.Combine ("DATA3", "2962", "icon02.ar", "tex.ttx"),
             Path.Combine ("DATA3", "2962", "font1.ar", "tex.ttx"),
             Path.Combine ("DATA3", "2962", "font2.ar", "tex.ttx"),
@@ -180,20 +173,8 @@ public sealed partial class MainWindow
 
     private void ExtractTARC(int tarc_numb, string dir)
     {
-        BinaryReader isoReader = new BinaryReader(File.OpenRead(Config.InputIsoPath));
-        isoReader.BaseStream.Position = Config.OffsetDATA4 + 368L + tarc_numb * 12;
-        isoReader.ReadUInt32();
-        string filename = tarc_numb.ToString();
-        long offset = (long)(isoReader.ReadInt32() * 2048);
-        int size = isoReader.ReadInt32();
-
-        BinaryWriter writer = new BinaryWriter((Stream)new FileStream(dir + filename, FileMode.Create), Encoding.Default);
-        isoReader.BaseStream.Position = Config.OffsetDATA3 + offset;
-        byte[] buffer = isoReader.ReadBytes(size);
-        writer.Write(buffer);
-        writer.Flush();
-        writer.Close();
-        isoReader.Close();
+        using var reader = new BinaryReader(File.OpenRead(Config.InputIsoPath));
+        File.WriteAllBytes(dir + tarc_numb, Data4.ReadResource(reader, tarc_numb));
     }
 
     private void Pack(List<string> childs, string father)
