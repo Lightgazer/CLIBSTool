@@ -333,6 +333,7 @@ public sealed partial class MainWindow
 
         ArchiveCopies.ApplyMigration(tracked);
         ShortChapterName.ApplyMigration(tracked);
+        DialogueScriptMigration.ApplyMigration(tracked, FindChar);
         var files = tracked.GetFilesToPack(all);
         tracked.MarkChanged(files);
         import_list.AddRange(files);

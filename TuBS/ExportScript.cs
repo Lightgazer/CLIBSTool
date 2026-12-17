@@ -1,126 +1,86 @@
-﻿public sealed partial class MainWindow
+using System.Buffers.Binary;
+using System.Text;
+
+public sealed partial class MainWindow
 {
     private List<string> DumpText(FileInfo file, char[] code_page, char[] original_code_page)
     {
-        List<string> script = new List<string>();
-        BinaryReader reader = new BinaryReader(File.OpenRead(file.FullName));
-        Scene scene = new Scene();
-        string str = "";
-        string strsq = "";
+        var script = new List<string>();
+        var scene = new Scene();
+        var text = new StringBuilder();
+        ReadOnlySpan<byte> data = File.ReadAllBytes(file.FullName);
 
-        while (reader.BaseStream.Position < reader.BaseStream.Length)
+        while (!data.IsEmpty)
         {
-            ushort num1 = reader.ReadUInt16();
-            if ((int)num1 < 32768)
-            {//ordinary char from "font" 
-                if (code_page.Length > num1)
-                    str += code_page[num1].ToString();
-                else if (original_code_page.Length > num1)
-                    str += original_code_page[num1].ToString();
+            if (data.Length < 2)
+                throw new InvalidDataException($"Incomplete text word at the end of {file.FullName}.");
+
+            ushort word = BinaryPrimitives.ReadUInt16LittleEndian(data);
+            // character
+            if (word < 0x8000)
+            {
+                if (word < code_page.Length)
+                    text.Append(code_page[word]);
+                else if (word < original_code_page.Length)
+                    text.Append(original_code_page[word]);
                 else
-                    str += "<" + num1.ToString() + ">";
+                    text.Append('<').Append(word).Append('>');
+                data = data[2..];
+                continue;
             }
-            else if ((int)num1 == 38147)
-                str = str + "<[" + (reader.ReadUInt16()).ToString() + "," + (reader.ReadUInt16()).ToString() + "," + (reader.ReadUInt16()).ToString() + "]";
-            else if ((int)num1 == 32769)
-                str = str + "●" + "[" + (reader.ReadUInt16()).ToString() + "]";
-            else if ((int)num1 == 38144)
-                str += ">";
-            else if ((int)num1 == 33536)
-                str += "\r\n";
-            else if ((int)num1 == 44544)
-                str += "▲";
-            else if ((int)num1 == 33024)
-            { // window end
-                if (scene.Active == true)
-                    script.Add("#" + scene.Window + "; Size: " + scene.GetSize() + "; " + scene.GetActor());
-                script.Add(str);
-                script.Add("-----------------------");
-                str = "";
-                //info bytes
-            }
-            else if ((int)num1 == 35074)
+
+            // command
+            // The low byte counts parameter words, even for unrecognized commands.
+            int command_length = 2 + 2 * (word & 0xFF);
+            if (data.Length < command_length)
+                throw new InvalidDataException($"Truncated command {word:X4} in {file.FullName}.");
+
+            ReadOnlySpan<byte> command = data[..command_length];
+            data = data[command_length..];
+            var commandType = (DialogueCommand)word;
+            switch (commandType)
             {
-                str += "■";
-                reader.BaseStream.Position -= 2;
-                strsq += "[";
-                for (int i = 0; i < 6; i++)
-                    strsq += reader.ReadByte() + ".";
-                strsq += "]";
+                case DialogueCommand.EndPage:
+                    if (scene.Active)
+                        script.Add($"#{scene.Window}; Size: {scene.GetSize()}; {scene.GetActor()}");
+                    script.Add(text.ToString());
+                    script.Add("-----------------------");
+                    text.Clear();
+                    continue;
+                case DialogueCommand.NewLine:
+                    text.Append("\r\n");
+                    continue;
+                case DialogueCommand.Upper:
+                    scene.Window = "Upper Window";
+                    break;
+                case DialogueCommand.Lower:
+                    scene.Window = "Lower Window";
+                    break;
+                case DialogueCommand.Width:
+                    scene.SetSize(BinaryPrimitives.ReadUInt16LittleEndian(command[2..]));
+                    break;
+                case DialogueCommand.Speaker:
+                    scene.SetActor(BinaryPrimitives.ReadUInt16LittleEndian(command[2..]));
+                    break;
             }
-            else if ((int)num1 == 39168)
-            { //upper window
-                scene.Window = "Upper Window";
-                str += "■";
-                reader.BaseStream.Position -= 2;
-                strsq += "[" + reader.ReadByte() + "." + reader.ReadByte() + ".]";
-            }
-            else if ((int)num1 == 39424)
-            { //lower window	
-                scene.Window = "Lower Window";
-                str += "■";
-                reader.BaseStream.Position -= 2;
-                strsq += "[" + reader.ReadByte() + "." + reader.ReadByte() + ".]";
-            }
-            else if ((int)num1 == 2024 || (int)num1 == 33280 || (int)num1 == 39936 || (int)num1 == 47104)
-            { //some strange chars
-                str += "■";
-                reader.BaseStream.Position -= 2;
-                strsq += "[" + reader.ReadByte() + "." + reader.ReadByte() + ".]";
-            }
-            else if ((int)num1 == 41985)
-            { //actor tag
-                ushort actor_id = reader.ReadUInt16();
-                scene.SetActor(actor_id);
-                str += "■";
-                reader.BaseStream.Position -= 4;
-                strsq += "[";
-                for (int i = 0; i < 4; i++)
-                    if (reader.BaseStream.Position < reader.BaseStream.Length)
-                    {
-                        strsq += reader.ReadByte() + ".";
-                    }
-                strsq += "]";
-            }
-            else if ((int)num1 == 40961)
-            { //window size
-                ushort size = reader.ReadUInt16();
-                scene.SetSize(size);
-                str += "■";
-                reader.BaseStream.Position -= 4;
-                strsq += "[";
-                for (int i = 0; i < 4; i++)
-                    if (reader.BaseStream.Position < reader.BaseStream.Length)
-                    {
-                        strsq += reader.ReadByte() + ".";
-                    }
-                strsq += "]";
-            }
-            else
+
+            if (!Enum.IsDefined(commandType))
             {
-                str += "■";
-                reader.BaseStream.Position -= 2;
-                strsq += "[";
-                for (int i = 0; i < 4; i++)
-                    if (reader.BaseStream.Position < reader.BaseStream.Length)
-                    {
-                        strsq += reader.ReadByte() + ".";
-                    }
-                strsq += "]";
+                text.Append("{Raw:").Append(Convert.ToHexString(command)).Append('}');
+                continue;
             }
+
+            text.Append('{').Append(commandType.ToString());
+            for (int offset = 2; offset < command_length; offset += 2)
+            {
+                text.Append(offset == 2 ? ':' : ',');
+                text.Append(BinaryPrimitives.ReadUInt16LittleEndian(command[offset..]));
+            }
+            text.Append('}');
         }
-        if (str != "")
-            script.Add(str);
-        if (strsq != "")
-        {
-            StreamWriter sqwriter = new StreamWriter(file.Directory.ToString() + System.IO.Path.DirectorySeparatorChar + "Squares.txt", true);
-            sqwriter.WriteLine("<" + file.Name + ">");
-            sqwriter.WriteLine(strsq);
-            sqwriter.WriteLine();
-            sqwriter.Flush();
-            sqwriter.Close();
-        }
-        reader.Close();
+
+        if (text.Length > 0)
+            script.Add(text.ToString());
         return script;
     }
 

@@ -1,5 +1,4 @@
-﻿using System.Text;
-using System.Text.RegularExpressions;
+﻿using System.Text.RegularExpressions;
 
 public partial class MainWindow
 {
@@ -22,235 +21,145 @@ public partial class MainWindow
         return 10000;
     }
 
-    private static byte[] GetSqr(string parent, string name, int index)
+    private static readonly Dictionary<string, DialogueCommand> DialogueCommands =
+        Enum.GetValues<DialogueCommand>().ToDictionary(command => command.ToString());
+
+    private static void WriteDialogueCommand(BinaryWriter writer, string token)
     {
-        StreamReader sqreader = new StreamReader(new FileStream(Path.Combine(parent, "Squares.txt"), FileMode.Open));
-        string line;
+        string[] parts = token.Split(':', 2);
+        string name = parts[0];
+        if (name == "Raw" && parts.Length == 2)
+        {
+            byte[] bytes = Convert.FromHexString(parts[1]);
+            // A raw token contains one complete little-endian header and its parameter words.
+            if (bytes.Length < 2 || bytes[1] < 0x80 || bytes.Length != 2 + 2 * bytes[0])
+                throw new InvalidDataException($"Invalid raw dialogue command {{{token}}}.");
+            writer.Write(bytes);
+            return;
+        }
 
-        while ((line = sqreader.ReadLine()) != null)
-            if (line.Contains("<" + name + ">"))
-                break;
-        line = sqreader.ReadLine();
-        sqreader.Close();
+        if (!DialogueCommands.TryGetValue(name, out var command))
+            throw new InvalidDataException($"Unknown dialogue command '{name}'.");
 
-        string[] sliced_line = line.Split('[');
-        string[] bytes = sliced_line[index + 1].Split('.');
-        byte[] ret = new byte[bytes.Length - 1];
-        for (int i = 0; i < bytes.Length - 1; i++)
-            ret[i] = byte.Parse(bytes[i]);
-        return ret;
+        string[] arguments = parts.Length == 2 ? parts[1].Split(',') : [];
+        int expected = (ushort)command & 0xFF;
+        if (arguments.Length != expected)
+            throw new InvalidDataException($"{name} expects {expected} arguments, got {arguments.Length}.");
+
+        writer.Write((ushort)command);
+        foreach (string argument in arguments)
+        {
+            if (!ushort.TryParse(argument, out ushort value))
+                throw new InvalidDataException($"Invalid 16-bit argument '{argument}' for {name}.");
+            writer.Write(value);
+        }
     }
 
-    private static bool CheckSq(string script_file)
+    private static void WriteScriptLine(BinaryWriter writer, string line, char[] codePage, char[] originalCodePage)
     {
-        bool ret = true;
-        string parent;
-        if (script_file.Split(Path.DirectorySeparatorChar).Length > 1)
+        for (int i = 0; i < line.Length; i++)
         {
-            string[] slice = script_file.Split(Path.DirectorySeparatorChar);
-            parent = Path.Combine("DATA3", slice[0], slice[1].Substring(0, slice[1].Length - 4));
-        }
-        else
-        {
-            parent = Path.Combine("DATA3", script_file.Split('.')[0]);
-        }
-
-        string scr = File.ReadAllText(Path.Combine("Script", script_file));
-        if (!File.Exists(Path.Combine(parent, "Squares.txt")))
-            return ret;
-        string[] sq = File.ReadAllLines(Path.Combine(parent, "Squares.txt"));
-        string[] scripts = scr.Split(new string[] { "### File " }, StringSplitOptions.RemoveEmptyEntries);
-        foreach (var file in scripts)
-        {
-            if (file == "#")
+            char ch = line[i];
+            if (ch == '{')
+            {
+                int end = line.IndexOf('}', i + 1);
+                if (end < 0)
+                    throw new InvalidDataException($"Unclosed dialogue command at column {i + 1}.");
+                WriteDialogueCommand(writer, line[(i + 1)..end]);
+                i = end;
                 continue;
-            var name = file.Split(' ')[1];
-            for (int i = 0; i < sq.Length; i++)
-                if (sq[i].Contains("<" + name + ">"))
+            }
+            if (ch == '}')
+                throw new InvalidDataException($"Unexpected closing brace at column {i + 1}.");
+
+            if (ch == '<')
+            {
+                int end = line.IndexOf('>', i + 1);
+                if (end > i + 1 && line.AsSpan(i + 1, end - i - 1).IndexOfAnyExceptInRange('0', '9') < 0)
                 {
-                    i++;
-                    string ffile = Regex.Replace(file, "#.*?\r", string.Empty);
-                    int fcount = ffile.Split('■').Length;
-                    int qcount = sq[i].Split('[').Length;
-                    if (fcount > qcount)
-                    {
-                        ret = false;
-                        var errorText = $"Error: {fcount - qcount} extra ■ in {script_file} File: {name}";
-                        Console.WriteLine(errorText);
-                        File.AppendAllText("error.txt", $"\r\n{errorText}\r\n");
-                    }
-                    else if (fcount < qcount)
-                    {
-                        ret = false;
-                        var errorText = $"Error: {qcount - fcount} missing ■ in {script_file} File: {name}";
-                        Console.WriteLine(errorText);
-                        File.AppendAllText("error.txt", $"\r\n{errorText}\r\n");
-                    }
+                    if (!ushort.TryParse(line.AsSpan(i + 1, end - i - 1), out ushort glyph) || glyph >= 0x8000)
+                        throw new InvalidDataException($"Invalid glyph reference {line[i..(end + 1)]}.");
+                    writer.Write(glyph);
+                    i = end;
+                    continue;
                 }
+            }
+
+            // Keep inline comments while allowing literal text such as "my #1 priority".
+            if (ch == '#' && (i + 1 == line.Length || !char.IsAsciiDigit(line[i + 1])))
+                break;
+            writer.Write(FindChar(ch, codePage, originalCodePage));
         }
-        return ret;
     }
 
-    Match cir_match;
-    Match rgb_match;
     private List<string> ScriptReader(string script_file) //возвращает список родителей
     {
-        List<string> out_list = new List<string>();
-        if (!CheckSq(script_file))
-            throw new InvalidDataException($"Invalid square markers in Script{Path.DirectorySeparatorChar}{script_file}");
+        string scriptPath = Path.Combine("Script", script_file);
+        string directory = Path.GetDirectoryName(script_file);
+        bool nested = !string.IsNullOrEmpty(directory);
+        string parent = nested ? directory : script_file.Split('.')[0];
+        string archive = nested ? Path.GetFileNameWithoutExtension(script_file) : "none";
+        string dataPath = nested ? Path.Combine("DATA3", parent, archive) : Path.Combine("DATA3", parent);
+        int number = int.Parse(parent);
+        char[] codePage = CodePage.GetCodePage(number, archive, "import");
+        char[] originalCodePage = CodePage.GetCodePage(number, archive, "origin");
 
-        //lets find the parent and encoding
-        string parent;
-        char[] code_page;
-        char[] original_code_page;
-        if (script_file.Split(Path.DirectorySeparatorChar).Length > 1)
+        // Parse the whole script before replacing any entries in DATA3.
+        var entries = new Dictionary<string, byte[]>();
+        using var buffer = new MemoryStream();
+        using var writer = new BinaryWriter(buffer);
+        string entry = null;
+        bool pendingNewLine = false;
+        int lineNumber = 0;
+        foreach (string line in File.ReadLines(scriptPath))
         {
-            string[] slice = script_file.Split(Path.DirectorySeparatorChar);
-            parent = slice[0];
-            var codepage_sub_num = slice[1].Substring(0, slice[1].Length - 4);
-            code_page = CodePage.GetCodePage(int.Parse(parent), codepage_sub_num, "import");
-            original_code_page = CodePage.GetCodePage(int.Parse(parent), codepage_sub_num, "origin");
-            parent = Path.Combine("DATA3", parent, codepage_sub_num);
-        }
-        else
-        {
-            parent = script_file.Split('.')[0];
-            code_page = CodePage.GetCodePage(int.Parse(parent), "none", "import");
-            original_code_page = CodePage.GetCodePage(int.Parse(parent), mode: "origin");
-            parent = Path.Combine("DATA3", parent);
-        }
-
-        StreamReader script_reader = new StreamReader(new FileStream("Script" + Path.DirectorySeparatorChar + script_file, FileMode.Open));
-        Regex rgb_regex = new Regex(@"<\[(\d+),(\d+),(\d+)\]");
-        Regex cir_regex = new Regex(@"●\[(\d+)\]");
-        string header_pattern = @"####\sFile\s\d+:\s(\w+)\s####";
-        string border_pattern = "--------";
-        string end_pattern = @"#+\s+End\s+#+";
-        bool end_flag;
-        int sq_index = 0;
-
-        string cur_line = script_reader.ReadLine();
-        while (cur_line != null)
-        {
-            if (!Regex.IsMatch(cur_line, header_pattern))
+            lineNumber++;
+            if (line.StartsWith("#### File "))
             {
-                cur_line = script_reader.ReadLine();
+                Match header = Regex.Match(line, @"^#### File \d+: (\w+) ####\s*$");
+                if (!header.Success || entry != null)
+                    throw new InvalidDataException($"{scriptPath}:{lineNumber}: Unexpected file header.");
+                entry = header.Groups[1].Value;
+                buffer.SetLength(0);
+                pendingNewLine = false;
                 continue;
             }
-            string file_name = Regex.Replace(cur_line, header_pattern, "$1");
-            string full_name = Path.Combine(parent, file_name);
-            out_list.Add(full_name);
-            BinaryWriter writer = new BinaryWriter(new FileStream(full_name, FileMode.Create), Encoding.Default);
-
-            bool cirflag = false;
-            bool rgbflag = false;
-            end_flag = false;
-            sq_index = 0;
-            cur_line = script_reader.ReadLine();
-            while (end_flag == false)
+            if (entry == null)
+                continue;
+            if (Regex.IsMatch(line, @"^#+\s+End\s+#+\s*$"))
             {
-                //cur_line = script_reader.ReadLine ();
-                char[] ch = cur_line.ToCharArray();
-                if (ch.Length > 0)
-                    if (ch[0] == '#')
-                    { //comment line
-                        cur_line = script_reader.ReadLine();
-                        continue;
-                    }
-                for (int i = 0; i < ch.Length; i++)
-                {
-                    if (ch[i] == '▲')
-                        writer.Write((ushort)44544);
-                    else if (ch[i] == '■')
-                    {
-                        writer.Write(GetSqr(parent, file_name, sq_index));
-                        sq_index++;
-                    }
-                    else if (ch[i] == '<')
-                    {
-                        i++;
-                        if (ch[i] == '[')
-                        {
-                            writer.Write((ushort)38147);
-                            if (rgbflag == false)
-                            {
-                                rgb_match = rgb_regex.Match(cur_line);
-                                rgbflag = true;
-                            }
-                            else
-                                rgb_match = rgb_match.NextMatch();
-                            writer.Write(short.Parse(rgb_match.Groups[1].Value));
-                            writer.Write(short.Parse(rgb_match.Groups[2].Value));
-                            writer.Write(short.Parse(rgb_match.Groups[3].Value));
-                            i = rgb_match.Index + rgb_match.Length - 1;
-                        }
-                        else
-                        {
-                            i--;
-                            writer.Write(FindChar('<', code_page, original_code_page));
-                        }
-                    }
-                    else if (ch[i] == '>')
-                    {
-                        writer.Write((ushort)38144); //9500h
-                    }
-                    else if (ch[i] == '●')
-                    {
-                        i++;
-                        if (ch[i] == '[')
-                        {
-                            writer.Write((ushort)32769);
-                            if (cirflag == false)
-                            {
-                                cir_match = cir_regex.Match(cur_line);
-                                cirflag = true;
-                            }
-                            else
-                                cir_match = cir_match.NextMatch();
-                            writer.Write(ushort.Parse(cir_match.Groups[1].Value));
-                            i = cir_match.Index + cir_match.Length - 1;
-                        }
-                        else
-                        {
-                            i--;
-                            writer.Write(FindChar('●', code_page, original_code_page));
-                        }
-                    }
-                    else if (ch[i] == '#')
-                    { //comment on the same line
-                        break;
-                    }
-                    else
-                        writer.Write(FindChar(ch[i], code_page, original_code_page));
-                }
-                cirflag = false;
-                rgbflag = false;
-                cur_line = script_reader.ReadLine();
-                if (Regex.IsMatch(cur_line, border_pattern))
-                {
-                    writer.Write((ushort)33024);
-                    cur_line = script_reader.ReadLine();
-                    if (Regex.IsMatch(cur_line, end_pattern))
-                    {     // это если граница а за ней конец фалйла.
-                        writer.Flush();
-                        writer.Close();
-                        end_flag = true;
-                        cur_line = script_reader.ReadLine();
-                    }
-                }
-                else if (Regex.IsMatch(cur_line, end_pattern))
-                {
-                    writer.Flush();
-                    writer.Close();
-                    end_flag = true;
-                    cur_line = script_reader.ReadLine();
-                }
-                else
-                    writer.Write((ushort)33536);
+                if (!entries.TryAdd(Path.Combine(dataPath, entry), buffer.ToArray()))
+                    throw new InvalidDataException($"{scriptPath}:{lineNumber}: Duplicate entry {entry}.");
+                entry = null;
+                continue;
             }
+            if (line.StartsWith('#'))
+                continue;
+            if (Regex.IsMatch(line, @"^-{8,}\s*$"))
+            {
+                writer.Write((ushort)DialogueCommand.EndPage);
+                pendingNewLine = false;
+                continue;
+            }
+
+            if (pendingNewLine)
+                writer.Write((ushort)DialogueCommand.NewLine);
+            try
+            {
+                WriteScriptLine(writer, line, codePage, originalCodePage);
+            }
+            catch (Exception ex) when (ex is InvalidDataException or FormatException or NotSupportedException)
+            {
+                throw new InvalidDataException($"{scriptPath}:{lineNumber} (entry {entry}): {ex.Message}", ex);
+            }
+            pendingNewLine = true;
         }
-        script_reader.Close();
-        return out_list;
+        if (entry != null)
+            throw new InvalidDataException($"{scriptPath}: Missing end marker for entry {entry}.");
+
+        foreach (var (path, bytes) in entries)
+            File.WriteAllBytes(path, bytes);
+        return entries.Keys.ToList();
     }
 }
 
